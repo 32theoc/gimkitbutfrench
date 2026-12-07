@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QuizQuest Français</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
+    :root { font-family:"DM Sans",sans-serif; color:#252341; background:#f8f8fd; }
+    h1,h2,h3,.display { font-family:"Space Grotesk",sans-serif; }
+    button,input,select,textarea { font:inherit; }
+    button { cursor:pointer; }
+    button:disabled { cursor:not-allowed; opacity:.45; }
+    button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {
+      outline:3px solid #a293ff; outline-offset:3px;
+    }
+    .card { background:#fff; border:1px solid #ebebf4; border-radius:20px; box-shadow:0 5px 24px rgba(40,30,90,.04); }
+    .btn { display:inline-flex; align-items:center; justify-content:center; gap:.5rem; border-radius:12px; padding:.75rem 1rem; font-weight:700; transition:.15s; }
+    .btn:hover:not(:disabled) { transform:translateY(-1px); }
+    .primary { background:#6856e8; color:#fff; box-shadow:0 5px 14px #6856e830; }
+    .primary:hover:not(:disabled) { background:#5744d6; }
+    .soft { background:#f0eeff; color:#5b4ac9; }
+    .outline { background:#fff; border:1px solid #e4e3ee; color:#55536e; }
+    .field { width:100%; padding:.72rem .85rem; border:1px solid #dfdeeb; border-radius:11px; background:white; }
+    .label { display:block; font-size:.8rem; font-weight:700; color:#5c5a73; margin-bottom:.4rem; }
+    .muted { color:#858399; }
+    .fade { animation:fade .22s ease-out; }
+    @keyframes fade { from {opacity:0;transform:translateY(7px)} to {opacity:1;transform:translateY(0)} }
+  </style>
+</head>
+<body>
+<div id="root"></div>
+<script type="text/babel">
+const {useState,useEffect,useRef} = React;
+const KEY = "quizquest-french-v1";
+let memory = null;
+const id = () => Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+const sampleData = () => ({
+  teacher:null,
+  sets:[
+    {
+      id:"french1", title:"Les verbes au présent", description:"Build confidence with the most useful French verbs.", emoji:"🇫🇷",
+      questions:[
+        {id:"q1",type:"quiz",text:"Complète : Je ___ français.",options:["parle","parles","parlons","parlent"],correct:0,explanation:"With je, regular -er verbs generally end in -e: je parle."},
+        {id:"q2",type:"quiz",text:"Complète : Nous ___ à l'école.",options:["vais","allez","allons","vont"],correct:2,explanation:"The present-tense form of aller with nous is allons."},
+        {id:"q3",type:"quiz",text:"Complète : Tu ___ un livre.",options:["ai","as","a","avons"],correct:1,explanation:"The present-tense form of avoir with tu is as."},
+        {id:"q4",type:"quiz",text:"Complète : Elles ___ contentes.",options:["suis","es","est","sont"],correct:3,explanation:"Use sont with ils and elles."},
+        {id:"q5",type:"quiz",text:"Complète : Vous ___ vos devoirs.",options:["fais","fait","faisons","faites"],correct:3,explanation:"The present-tense form of faire with vous is faites."},
+        {id:"i1",type:"intruder",text:"Quel est l'intrus ? Three forms are from être; one is not.",options:["suis","sommes","sont","avons"],correct:3,explanation:"Avons is a form of avoir. The others are forms of être."},
+        {id:"i2",type:"intruder",text:"Quel est l'intrus ? Three forms are from aller; one is not.",options:["vais","allez","vont","fait"],correct:3,explanation:"Fait is a form of faire. The others are forms of aller."},
+        {id:"i3",type:"intruder",text:"Quel est l'intrus ? Three forms are from avoir; one is not.",options:["avons","avez","êtes","ont"],correct:2,explanation:"Êtes is a form of être. The others are forms of avoir."},
+        {id:"i4",type:"intruder",text:"Quel est l'intrus ? Three forms are from faire; one is not.",options:["fais","faites","font","parlent"],correct:3,explanation:"Parlent is a form of parler. The others are forms of faire."}
+      ]
+    },
+    {
+      id:"french2", title:"Les verbes en -ER", description:"Explore regular -er endings and spot the odd form out.", emoji:"✏️",
+      questions:[
+        {id:"q6",type:"quiz",text:"Complète : Nous ___ au football. (jouer)",options:["joue","jouons","jouez","jouent"],correct:1,explanation:"For nous, regular -er verbs end in -ons: nous jouons."},
+        {id:"q7",type:"quiz",text:"Complète : Ils ___ la musique. (aimer)",options:["aime","aimes","aimez","aiment"],correct:3,explanation:"For ils and elles, regular -er verbs end in -ent."},
+        {id:"q8",type:"quiz",text:"Complète : Vous ___ à Paris. (habiter)",options:["habitez","habitons","habitent","habites"],correct:0,explanation:"For vous, regular -er verbs end in -ez: vous habitez."},
+        {id:"i5",type:"intruder",text:"Quel est l'intrus ? Three forms belong to parler.",options:["parle","parlez","parlons","mangeons"],correct:3,explanation:"Mangeons comes from manger; the other forms come from parler."},
+        {id:"i6",type:"intruder",text:"Quel est l'intrus ? Three forms belong to aimer.",options:["aime","aimes","aimons","jouez"],correct:3,explanation:"Jouez comes from jouer; the other forms come from aimer."}
+      ]
+    }
+  ],
+  games:[]
+});
+function read() {
+  try { const x=localStorage.getItem(KEY); return x ? JSON.parse(x) : (memory || sampleData()); }
+  catch { return memory || sampleData(); }
+}
+function write(data) { memory=data; try { localStorage.setItem(KEY,JSON.stringify(data)); } catch {} }
+function tabRead() { try { return JSON.parse(sessionStorage.getItem(KEY+"-player")||"null"); } catch { return null; } }
+function tabWrite(x) { try { x ? sessionStorage.setItem(KEY+"-player",JSON.stringify(x)) : sessionStorage.removeItem(KEY+"-player"); } catch {} }
+const newQuestion = () => ({id:id(),type:"quiz",text:"",options:["","","",""],correct:0,explanation:""});
+const newSet = () => ({id:id(),title:"",description:"",emoji:"📚",questions:[newQuestion()]});
+const modeName = type => type==="intruder" ? "L’Intrus" : "Verb Quest";
+const modeIcon = type => type==="intruder" ? "🕵️" : "⚡";
+const secondsLeft = g => g.status==="lobby" ? g.duration : Math.max(0,Math.ceil((g.endsAt-Date.now())/1000));
+const formatTime = n => `${Math.floor(Math.max(0,n)/60)}:${String(Math.max(0,n)%60).padStart(2,"0")}`;
+const ranks = g => [...g.players].sort((a,b)=>b.score-a.score || a.name.localeCompare(b.name));
+const bgColors = ["#f1efff","#fff2e8","#e9f8f3","#fff0f4"];
+
+function App() {
+  const [data,setData]=useState(read);
+  const [page,setPage]=useState("home");
+  const [editor,setEditor]=useState(null);
+  const [gameId,setGameId]=useState(null);
+  const [tabPlayer,setTabPlayer]=useState(tabRead);
+  const [feedback,setFeedback]=useState(null);
+  const [notice,setNotice]=useState("");
+  const [error,setError]=useState("");
+  const [name,setName]=useState("");
+  const [code,setCode]=useState("");
+  const [nickname,setNickname]=useState("");
+  const [chosenSet,setChosenSet]=useState("");
+  const [mode,setMode]=useState("quiz");
+  const [duration,setDuration]=useState("5");
+  const [search,setSearch]=useState("");
+  const [showHelp,setShowHelp]=useState(false);
+  const [,tick]=useState(0);
+  const ref=useRef(data); ref.current=data;
+
+  function update(fn) {
+    const next=fn(read());
+    if(next) { write(next); ref.current=next; setData(next); }
+  }
+  function notify(s) { setNotice(s); setTimeout(()=>setNotice(""),3000); }
+  function go(p) { setError(""); setPage(p); }
+  function changeGame(gid,fn) {
+    update(d=>({...d,games:d.games.map(g=>g.id===gid ? fn(g) : g)}));
+  }
+  useEffect(()=>{
+    write(ref.current);
+    const sync=e=>{if(e.key===KEY && e.newValue){try{const d=JSON.parse(e.newValue);memory=d;setData(d)}catch{}}};
+    window.addEventListener("storage",sync);
+    const timer=setInterval(()=>{
+      tick(x=>x+1);
+      const d=read();
+      if(d.games.some(g=>g.status==="playing" && g.endsAt<=Date.now())) {
+        update(current=>({...current,games:current.games.map(g=>g.status==="playing"&&g.endsAt<=Date.now()?{...g,status:"ended",endedAt:Date.now()}:g)}));
+      }
+    },1000);
+    return ()=>{window.removeEventListener("storage",sync);clearInterval(timer)};
+  },[]);
+
+  const game=data.games.find(g=>g.id===gameId);
+  const pg=tabPlayer && data.games.find(g=>g.id===tabPlayer.gameId);
+  const player=pg && pg.players.find(p=>p.id===tabPlayer.playerId);
+  const active=data.games.filter(g=>g.status!=="ended");
+  const completed=data.games.filter(g=>g.status==="ended").slice().reverse();
+  const filtered=data.sets.filter(s=>(s.title+" "+s.description).toLowerCase().includes(search.toLowerCase()));
+
+  function saveTeacher(e) {
+    e.preventDefault();
+    if(!name.trim()) return;
+    update(d=>({...d,teacher:{name:name.trim()}}));
+    go("dashboard");
+  }
+  function saveQuiz(e) {
+    e.preventDefault();
+    if(!editor.title.trim()) return setError("Please add a title.");
+    if(editor.questions.some(q=>!q.text.trim()||q.options.some(o=>!o.trim()))) return setError("Complete every question and all four options.");
+    const cleaned={...editor,title:editor.title.trim(),description:editor.description.trim()};
+    update(d=>({...d,sets:d.sets.some(s=>s.id===cleaned.id)?d.sets.map(s=>s.id===cleaned.id?cleaned:s):[cleaned,...d.sets]}));
+    setEditor(null); go("dashboard"); notify("Quiz saved!");
+  }
+  function deleteQuiz(s) {
+    if(!confirm(`Delete “${s.title}”? Existing reports will be kept.`)) return;
+    update(d=>({...d,sets:d.sets.filter(x=>x.id!==s.id)})); notify("Quiz deleted.");
+  }
+  function duplicate(s) {
+    const copy={...s,id:id(),title:s.title+" (copy)",questions:s.questions.map(q=>({...q,id:id(),options:[...q.options]}))};
+    update(d=>({...d,sets:[copy,...d.sets]})); notify("Quiz duplicated.");
+  }
+  function openHost(setId,initialMode="quiz") {
+    setChosenSet(setId||data.sets[0]?.id||""); setMode(initialMode);setDuration("5");go("hostSetup");
+  }
+  function createGame(e) {
+    e.preventDefault();
+    const s=data.sets.find(x=>x.id===chosenSet);
+    const questions=s?.questions.filter(q=>q.type===mode)||[];
+    const minutes=Number(duration);
+    if(!s || !questions.length) return setError("Choose a quiz containing questions for this game mode.");
+    if(!Number.isInteger(minutes)||minutes<1||minutes>60) return setError("Choose a whole number from 1 to 60 minutes.");
+    let c;
+    do {c=String(Math.floor(100000+Math.random()*900000))} while(data.games.some(g=>g.code===c&&g.status!=="ended"));
+    const g={id:id(),code:c,quizTitle:s.title,emoji:s.emoji,mode,questions:JSON.parse(JSON.stringify(questions)),duration:minutes*60,status:"lobby",players:[],createdAt:Date.now(),endsAt:null,endedAt:null};
+    update(d=>({...d,games:[...d.games,g]}));setGameId(g.id);go("host");
+  }
+  function join(e) {
+    e.preventDefault();setError("");
+    const n=nickname.trim(), c=code.trim();
+    if(!/^\d{6}$/.test(c)) return setError("Enter the 6-digit game code.");
+    if(n.length<2||n.length>20) return setError("Use a nickname of 2–20 characters.");
+    const g=read().games.find(x=>x.code===c&&x.status!=="ended");
+    if(!g) return setError("No open game found with that code.");
+    if(g.players.some(p=>p.name.toLowerCase()===n.toLowerCase())) return setError("That nickname is already in use.");
+    const p={id:id(),name:n,score:0,answered:0,correct:0,level:0,doubleNext:false,answers:[]};
+    changeGame(g.id,x=>({...x,players:[...x.players,p]}));
+    const tp={gameId:g.id,playerId:p.id};setTabPlayer(tp);tabWrite(tp);setFeedback(null);go("play");
+  }
+  function leave() { setTabPlayer(null);tabWrite(null);setFeedback(null);go("home"); }
+  function answer(choice) {
+    if(!pg||!player||pg.status!=="playing"||secondsLeft(pg)<=0||feedback) return;
+    const q=pg.questions[player.answered%pg.questions.length];
+    const correct=choice===q.correct;
+    const points=correct?(100+player.level*25)*(player.doubleNext?2:1):0;
+    changeGame(pg.id,g=>{
+      if(g.status!=="playing"||secondsLeft(g)<=0) return g;
+      return {...g,players:g.players.map(p=>p.id!==player.id?p:{
+        ...p,score:p.score+points,answered:p.answered+1,correct:p.correct+(correct?1:0),
+        doubleNext:false,answers:[...p.answers,{questionId:q.id,correct}]
+      })};
+    });
+    setFeedback({correct,points,answer:q.options[q.correct],explanation:q.explanation});
+  }
+  function buy(kind) {
+    if(!pg||!player||pg.status!=="playing"||secondsLeft(pg)<=0) return;
+    const cost=kind==="level"?200:150;
+    if(player.score<cost) return notify("Not enough points yet.");
+    if(kind==="level"&&player.level>=3) return;
+    if(kind==="double"&&player.doubleNext) return;
+    changeGame(pg.id,g=>{
+      if(g.status!=="playing"||secondsLeft(g)<=0) return g;
+      return {...g,players:g.players.map(p=>{
+        if(p.id!==player.id||p.score<cost||(kind==="level"&&p.level>=3)||(kind==="double"&&p.doubleNext)) return p;
+        return {...p,score:p.score-cost,level:p.level+(kind==="level"?1:0),doubleNext:kind==="double"?true:p.doubleNext};
+      })};
+    });
+    notify(kind==="level"?"Point boost upgraded!":"Double boost is ready!");
+  }
+  function updateQuestion(qid,patch) {
+    setEditor({...editor,questions:editor.questions.map(q=>q.id===qid?{...q,...patch}:q)});
+  }
+
+  return <div className="min-h-screen">
+    <header className="bg-white border-b border-[#ececf5] sticky top-0 z-30">
+      <div className="max-w-7xl mx-auto px-4 sm:px-7 h-[72px] flex items-center justify-between gap-3">
+        <button onClick={()=>go("home")} className="flex items-center gap-2.5" aria-label="QuizQuest home">
+          <span className="w-10 h-10 rounded-xl bg-[#6856e8] text-white flex items-center justify-center text-xl">✦</span>
+          <span className="display font-bold text-xl tracking-tight">quiz<span className="text-[#6856e8]">quest</span><span className="text-[#ffaf46]">.</span></span>
+          <span className="hidden sm:inline text-[10px] font-bold bg-[#f2f0ff] text-[#6856e8] px-2 py-1 rounded-full">FRANÇAIS</span>
+        </button>
+        <nav className="hidden md:flex gap-6 text-sm font-bold text-[#77758c]" aria-label="Main navigation">
+          <button onClick={()=>go("home")}>Home</button>
+          <button onClick={()=>go(data.teacher?"dashboard":"signup")}>Teacher space</button>
+          <button onClick={()=>go("join")}>Join a game</button>
+        </nav>
+        <div className="flex gap-2">
+          {tabPlayer && <button onClick={()=>go("play")} className="btn soft text-xs sm:text-sm">My game</button>}
+          <button onClick={()=>go("join")} className="btn primary text-xs sm:text-sm">🎮 Join game</button>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      {page==="home" && <div className="fade">
+        <section className="bg-[#f0efff] overflow-hidden">
+          <div className="max-w-6xl mx-auto px-5 sm:px-8 py-14 lg:py-20 grid lg:grid-cols-2 gap-10 items-center">
+            <div>
+              <div className="inline-flex px-3 py-1.5 rounded-full bg-white text-[#6856e8] text-xs font-bold mb-6">✦ &nbsp; FRENCH VERBS, BUT MAKE IT FUN</div>
+              <h1 className="text-4xl sm:text-5xl lg:text-[56px] leading-[1.08] font-bold tracking-[-.04em]">Bonjour, verbs.<br/><span className="text-[#6856e8]">Let’s play.</span></h1>
+              <p className="text-[#73718a] mt-5 max-w-md leading-relaxed">Practice French conjugation, spot the odd verb out, and turn grammar into a classroom adventure.</p>
+              <div className="flex flex-wrap gap-3 mt-8">
+                <button onClick={()=>go(data.teacher?"dashboard":"signup")} className="btn primary">I'm a teacher <span>→</span></button>
+                <button onClick={()=>go("join")} className="btn outline">Join as a student <span>↗</span></button>
+              </div>
+              <p className="text-xs muted mt-6">✨ Sample quizzes included · No student account needed</p>
+            </div>
+            <div className="relative max-w-[460px] w-full mx-auto">
+              <div className="absolute -top-5 -right-3 w-24 h-24 rounded-full bg-[#ffdc85]"></div>
+              <div className="absolute -bottom-4 -left-4 w-24 h-24 rounded-full bg-[#b2ebd5]"></div>
+              <div className="relative card p-6 sm:p-7 rotate-1 shadow-xl shadow-indigo-200/40">
+                <div className="flex justify-between items-center">
+                  <div className="flex gap-3 items-center"><div className="w-10 h-10 rounded-xl bg-[#f1efff] flex items-center justify-center text-xl">🕵️</div><div><div className="font-bold text-sm">L’Intrus</div><div className="text-xs muted">Find the odd verb out</div></div></div>
+                  <span className="text-xs font-bold bg-[#e6f8ef] text-[#208456] px-2 py-1 rounded-full">PLAY</span>
+                </div>
+                <div className="text-xs font-bold muted tracking-wider mt-7">FRENCH VERB CHALLENGE</div>
+                <div className="display font-bold text-xl mt-2">Which form is not from être?</div>
+                <div className="grid grid-cols-2 gap-2 mt-5">{["suis","sommes","sont","avons 🕵️"].map((x,i)=><div key={x} className="p-3 rounded-xl text-sm font-bold" style={{background:bgColors[i]}}>{x}</div>)}</div>
+                <p className="text-xs muted mt-5">Hint: one of these belongs to avoir.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section className="max-w-6xl mx-auto px-5 sm:px-8 py-12">
+          <div className="text-center"><div className="text-xs font-bold text-[#6856e8] tracking-widest">CHOOSE YOUR ADVENTURE</div><h2 className="text-2xl font-bold mt-2">Two ways to master verbs</h2><p className="text-sm muted mt-2">Same classroom energy, different grammar challenges.</p></div>
+          <div className="grid md:grid-cols-2 gap-4 mt-8">
+            <div className="card p-6"><div className="w-12 h-12 rounded-2xl bg-[#f0eeff] flex items-center justify-center text-2xl">⚡</div><h3 className="font-bold text-lg mt-4">Verb Quest</h3><p className="text-sm muted leading-relaxed mt-2">Choose the right conjugation, earn points, and unlock boosts while the clock ticks.</p><button onClick={()=>data.teacher?openHost(null,"quiz"):go("signup")} className="text-sm font-bold text-[#6856e8] mt-5">Host Verb Quest →</button></div>
+            <div className="card p-6"><div className="w-12 h-12 rounded-2xl bg-[#fff0e5] flex items-center justify-center text-2xl">🕵️</div><h3 className="font-bold text-lg mt-4">L’Intrus</h3><p className="text-sm muted leading-relaxed mt-2">One verb form doesn’t belong. Find the intruder and learn why it stands out!</p><button onClick={()=>data.teacher?openHost(null,"intruder"):go("signup")} className="text-sm font-bold text-[#6856e8] mt-5">Host L’Intrus →</button></div>
+          </div>
+          <div className="text-center mt-8"><button onClick={()=>setShowHelp(true)} className="text-sm text-[#6856e8] font-bold underline underline-offset-4">About this demo & setup</button></div>
+        </section>
+      </div>}
+
+      {page==="signup" && <div className="max-w-md mx-auto px-5 py-14 fade">
+        <button onClick={()=>go("home")} className="text-sm muted font-bold mb-7">← Back home</button>
+        <div className="card p-7 sm:p-9"><div className="text-3xl">👋</div><h1 className="text-2xl font-bold mt-4">Bonjour, teacher!</h1><p className="text-sm muted mt-2">Create a local demo profile and start your French verb adventure.</p>
+          <form onSubmit={saveTeacher} className="mt-6"><label className="label" htmlFor="teacher">Your name</label><input id="teacher" className="field" value={name} onChange={e=>setName(e.target.value)} placeholder="e.g. Madame Martin" maxLength="40" required/><button className="btn primary w-full mt-5">Enter teacher space →</button></form>
+          <p className="text-xs muted mt-4">This is a demo profile, not a secure account.</p>
+        </div>
+      </div>}
+
+      {page==="join" && <div className="max-w-md mx-auto px-5 py-14 fade">
+        <button onClick={()=>go("home")} className="text-sm muted font-bold mb-7">← Back home</button>
+        <div className="card p-7 sm:p-9"><div className="text-3xl">🎮</div><h1 className="text-2xl font-bold mt-4">Prêt à jouer?</h1><p className="text-sm muted mt-2">Enter your teacher's game code and pick a nickname.</p>
+          <form onSubmit={join} className="space-y-4 mt-6">
+            <div><label className="label" htmlFor="code">Game code</label><input id="code" className="field font-bold tracking-[.18em]" value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))} inputMode="numeric" maxLength="6" placeholder="000000" required/></div>
+            <div><label className="label" htmlFor="nick">Nickname</label><input id="nick" className="field" value={nickname} onChange={e=>setNickname(e.target.value)} maxLength="20" placeholder="Your player name" required/></div>
+            {error&&<p role="alert" className="text-sm text-rose-600">{error}</p>}
+            <button className="btn primary w-full">Join the adventure →</button>
+          </form><p className="text-xs muted mt-4">Demo games work in tabs of the same browser and origin.</p>
+        </div>
+      </div>}
+
+      {page==="dashboard" && <div className="max-w-6xl mx-auto px-5 sm:px-8 py-8 sm:py-10 fade">
+        <div className="flex flex-wrap justify-between gap-4"><div><div className="text-xs font-bold text-[#a19fb2] tracking-wider">YOUR TEACHER SPACE ✦</div><h1 className="text-3xl font-bold mt-2">Bonjour{data.teacher?.name?", "+data.teacher.name:""}! 👋</h1><p className="text-sm muted mt-2">Ready to make French grammar a little more fun?</p></div><div className="flex gap-2"><button onClick={()=>go("reports")} className="btn outline text-sm">📊 Reports</button><button onClick={()=>{setEditor(newSet());go("editor")}} className="btn primary text-sm">＋ Create quiz</button></div></div>
+        <div className="mt-8 rounded-[22px] bg-[#6856e8] text-white p-6 sm:p-8 relative overflow-hidden">
+          <div className="absolute right-[-30px] top-[-75px] w-56 h-56 rounded-full border-[35px] border-white/10"></div>
+          <div className="relative"><div className="text-xs font-bold text-indigo-200 tracking-wider">LET'S GET PLAYING</div><h2 className="text-2xl font-bold mt-2">Conjugation meets imagination.</h2><p className="text-sm text-indigo-100 mt-2">Choose a quiz and a game mode, then share your code.</p><button onClick={()=>openHost()} disabled={!data.sets.length} className="btn bg-white text-[#5a49ca] text-sm mt-5">Host a game →</button></div>
+        </div>
+        {active.length>0&&<div className="mt-8"><h2 className="font-bold text-lg mb-3">Active games <span className="text-xs muted">{active.length}</span></h2><div className="grid sm:grid-cols-2 gap-3">{active.map(g=><button key={g.id} onClick={()=>{setGameId(g.id);go("host")}} className="card p-4 text-left flex justify-between hover:border-[#b9b1f9]"><div><div className="font-bold text-sm">{modeIcon(g.mode)} {g.quizTitle}</div><div className="text-xs muted mt-1">{modeName(g.mode)} · Code {g.code} · {g.players.length} players</div></div><span>→</span></button>)}</div></div>}
+        <div className="flex flex-wrap justify-between items-end gap-4 mt-9 mb-4"><div><h2 className="text-xl font-bold">Your quiz library <span className="text-xs muted">{data.sets.length}</span></h2><p className="text-sm muted mt-1">French verb practice, ready to play.</p></div><input aria-label="Search quizzes" className="field text-sm w-full sm:w-56" placeholder="Search quizzes..." value={search} onChange={e=>setSearch(e.target.value)}/></div>
+        <div className="grid sm:grid-cols-2 xl:grid-cols-3 gap-4">
+          {filtered.map((s,i)=><div key={s.id} className="card p-5 flex flex-col">
+            <div className="flex justify-between items-start"><div className="w-12 h-12 rounded-2xl flex items-center justify-center text-2xl" style={{background:bgColors[i%4]}}>{s.emoji}</div><span className="text-[10px] font-bold text-[#827caa] bg-[#f6f5fb] rounded-full px-2.5 py-1">FRENCH VERBS</span></div>
+            <h3 className="font-bold mt-4">{s.title}</h3><p className="text-xs muted mt-2 min-h-[32px] leading-relaxed">{s.description||"A fresh set of French questions."}</p>
+            <div className="text-xs muted mt-3">⚡ {s.questions.filter(q=>q.type==="quiz").length} quiz · 🕵️ {s.questions.filter(q=>q.type==="intruder").length} intruder</div>
+            <div className="border-t border-[#f0eff5] mt-4 pt-4 flex gap-2">
+              <button onClick={()=>openHost(s.id,s.questions.some(q=>q.type==="quiz")?"quiz":"intruder")} className="btn soft text-xs flex-1 py-2">▶ Host</button>
+              <button aria-label={`Edit ${s.title}`} title="Edit" onClick={()=>{setEditor(JSON.parse(JSON.stringify(s)));go("editor")}} className="btn outline px-3 py-2">✎</button>
+              <button aria-label={`Duplicate ${s.title}`} title="Duplicate" onClick={()=>duplicate(s)} className="btn outline px-3 py-2">⧉</button>
+              <button aria-label={`Delete ${s.title}`} title="Delete" onClick={()=>deleteQuiz(s)} className="btn outline text-rose-500 px-3 py-2">✕</button>
+            </div>
+          </div>)}
+          {!filtered.length&&<div className="card p-8 text-sm muted col-span-full text-center">No quizzes found. Create one or try another search.</div>}
+        </div>
+      </div>}
+
+      {page==="editor" && editor && <div className="max-w-4xl mx-auto px-5 sm:px-8 py-9 fade">
+        <button onClick={()=>go("dashboard")} className="text-sm muted font-bold mb-5">← Back to dashboard</button>
+        <h1 className="text-3xl font-bold">Create a verb quiz ✨</h1><p className="text-sm muted mt-2">Add conjugation questions, intruders, or a mix of both.</p>
+        <form onSubmit={saveQuiz} className="space-y-4 mt-6">
+          <div className="card p-5 sm:p-6"><h2 className="font-bold mb-4">Quiz details</h2><div className="space-y-4"><div><label className="label" htmlFor="title">Quiz title</label><input id="title" className="field" value={editor.title} onChange={e=>setEditor({...editor,title:e.target.value})} maxLength="80" placeholder="e.g. Le passé composé" required/></div><div><label className="label" htmlFor="desc">Description (optional)</label><input id="desc" className="field" value={editor.description} onChange={e=>setEditor({...editor,description:e.target.value})} maxLength="120" placeholder="What will students practice?"/></div></div></div>
+          {editor.questions.map((q,qi)=><div key={q.id} className="card p-5 sm:p-6">
+            <div className="flex justify-between items-center mb-4"><h2 className="font-bold">Question {qi+1}</h2><button type="button" disabled={editor.questions.length===1} onClick={()=>setEditor({...editor,questions:editor.questions.filter(x=>x.id!==q.id)})} className="text-xs text-rose-500 font-bold">Remove</button></div>
+            <div className="mb-4"><label className="label" htmlFor={"type"+q.id}>Game mode</label><select id={"type"+q.id} className="field" value={q.type} onChange={e=>updateQuestion(q.id,{type:e.target.value})}><option value="quiz">⚡ Verb Quest — choose the correct answer</option><option value="intruder">🕵️ L’Intrus — find the odd one out</option></select></div>
+            <label className="label" htmlFor={"q"+q.id}>Question or instruction</label><input id={"q"+q.id} className="field" value={q.text} onChange={e=>updateQuestion(q.id,{text:e.target.value})} maxLength="200" placeholder={q.type==="intruder"?"Which form is not from être?":"Complete: Je ___ français."} required/>
+            <div className="mt-4 mb-2 text-xs font-bold text-[#5c5a73]">Answer options <span className="font-normal muted">· Select {q.type==="intruder"?"the intruder":"the correct answer"}</span></div>
+            <div className="grid sm:grid-cols-2 gap-2">{q.options.map((o,i)=><div key={i} className="flex items-center gap-2 rounded-xl border border-[#e8e7ef] px-3"><input type="radio" name={"correct"+q.id} checked={q.correct===i} onChange={()=>updateQuestion(q.id,{correct:i})} aria-label={`Mark option ${i+1} as ${q.type==="intruder"?"the intruder":"correct"}`} className="accent-[#6856e8] w-4 h-4"/><input className="w-full py-3 text-sm outline-none bg-transparent" value={o} onChange={e=>updateQuestion(q.id,{options:q.options.map((x,j)=>j===i?e.target.value:x)})} placeholder={`Option ${i+1}`} maxLength="100" required/></div>)}</div>
+            <div className="mt-4"><label className="label" htmlFor={"ex"+q.id}>Explanation (optional)</label><input id={"ex"+q.id} className="field" value={q.explanation} onChange={e=>updateQuestion(q.id,{explanation:e.target.value})} maxLength="200" placeholder="Explain the grammar rule..."/></div>
+          </div>)}
+          <button type="button" onClick={()=>setEditor({...editor,questions:[...editor.questions,newQuestion()]})} className="btn outline w-full border-dashed text-sm">＋ Add a question</button>
+          {error&&<p role="alert" className="text-sm text-rose-600">{error}</p>}
+          <div className="flex justify-end gap-2"><button type="button" onClick={()=>go("dashboard")} className="btn outline">Cancel</button><button className="btn primary">✓ Save quiz</button></div>
+        </form>
+      </div>}
+
+      {page==="hostSetup" && <div className="max-w-2xl mx-auto px-5 sm:px-8 py-9 fade">
+        <button onClick={()=>go("dashboard")} className="text-sm muted font-bold mb-5">← Back to dashboard</button>
+        <h1 className="text-3xl font-bold">Host an adventure 🚀</h1><p className="text-sm muted mt-2">Choose how your class will practice today.</p>
+        <form onSubmit={createGame} className="card p-6 sm:p-8 mt-6 space-y-5">
+          <div><label className="label" htmlFor="set">Choose a quiz</label><select id="set" className="field" value={chosenSet} onChange={e=>setChosenSet(e.target.value)} required><option value="">Select a quiz</option>{data.sets.map(s=><option key={s.id} value={s.id}>{s.emoji} {s.title}</option>)}</select></div>
+          <fieldset><legend className="label">Game mode</legend><div className="grid sm:grid-cols-2 gap-3">
+            {[["quiz","⚡","Verb Quest","Choose the right conjugation."],["intruder","🕵️","L’Intrus","Find the form that doesn’t belong."]].map(([v,icon,t,desc])=><label key={v} className={`cursor-pointer border-2 rounded-xl p-4 ${mode===v?"border-[#8d80f2] bg-[#f7f5ff]":"border-[#eeeeF5]"}`}><div className="flex gap-2 items-center"><input type="radio" name="mode" value={v} checked={mode===v} onChange={()=>setMode(v)} className="accent-[#6856e8]"/><span>{icon}</span><span className="font-bold text-sm">{t}</span></div><p className="text-xs muted mt-2">{desc}</p><p className="text-xs text-[#6856e8] mt-2 font-bold">{data.sets.find(s=>s.id===chosenSet)?.questions.filter(q=>q.type===v).length||0} questions available</p></label>)}
+          </div></fieldset>
+          <div><label className="label" htmlFor="duration">Time limit (minutes)</label><input id="duration" type="number" className="field" min="1" max="60" step="1" value={duration} onChange={e=>setDuration(e.target.value)} required/><p className="text-xs muted mt-2">1–60 minutes. Questions repeat until time is up.</p></div>
+          {error&&<p role="alert" className="text-sm text-rose-600">{error}</p>}
+          <button className="btn primary w-full" disabled={!data.sets.length}>Create game lobby →</button>
+        </form>
+      </div>}
+
+      {page==="host" && (game ? <div className="max-w-6xl mx-auto px-5 sm:px-8 py-9 fade">
+        <button onClick={()=>go("dashboard")} className="text-sm muted font-bold mb-5">← Back to dashboard</button>
+        <div className="flex flex-wrap justify-between gap-4"><div><span className={`text-[10px] font-bold rounded-full px-2.5 py-1 ${game.status==="playing"?"bg-emerald-100 text-emerald-700":game.status==="ended"?"bg-slate-100 text-slate-600":"bg-amber-100 text-amber-700"}`}>{game.status==="playing"?"● LIVE":game.status==="ended"?"GAME ENDED":"WAITING ROOM"}</span><h1 className="text-3xl font-bold mt-3">{game.quizTitle}</h1><p className="text-sm muted mt-1">{modeIcon(game.mode)} {modeName(game.mode)} · {game.questions.length} questions</p></div>
+          <div className="flex gap-2">{game.status==="lobby"&&<button onClick={()=>changeGame(game.id,g=>g.status==="lobby"?{...g,status:"playing",endsAt:Date.now()+g.duration*1000}:g)} className="btn primary">▶ Start game</button>}{game.status!=="ended"&&<button onClick={()=>{if(confirm("End this game?"))changeGame(game.id,g=>({...g,status:"ended",endedAt:Date.now()}))}} className="btn outline">End game</button>}</div>
+        </div>
+        <div className="grid md:grid-cols-3 gap-4 mt-7">
+          <div className="card p-5 md:col-span-2 bg-[#f2f0ff] border-[#e6e2ff]"><div className="text-xs font-bold text-[#8881b1] uppercase tracking-wider">Share this game code</div><div className="flex flex-wrap items-center gap-4 mt-2"><span className="display text-4xl sm:text-5xl font-bold tracking-[.13em] text-[#6856e8]">{game.code}</span><button onClick={async()=>{try{await navigator.clipboard.writeText(game.code);notify("Code copied!")}catch{notify("Select the code to copy it.")}}} className="btn bg-white text-[#6856e8] text-xs">⧉ Copy</button></div><p className="text-xs text-[#8c87ae] mt-3">For this demo, students join from another tab in this browser.</p></div>
+          <div className="card p-5"><div className="text-xs font-bold muted uppercase tracking-wider">Time {game.status==="lobby"?"limit":"remaining"}</div><div className="display text-4xl font-bold mt-3">⏱ {game.status==="ended"?"0:00":formatTime(secondsLeft(game))}</div><p className="text-xs muted mt-2">{game.status==="lobby"?"Timer starts with the game":game.status==="ended"?"Merci for playing!":"The clock is ticking!"}</p></div>
+        </div>
+        <div className="grid lg:grid-cols-3 gap-4 mt-5">
+          <div className="card p-5 lg:col-span-2"><div className="flex justify-between items-center mb-4"><h2 className="font-bold text-lg">{game.status==="ended"?"Final leaderboard":"Leaderboard"}</h2><span className="text-xs muted">{game.players.length} players</span></div>
+            {game.players.length ? <div className="space-y-2">{ranks(game).map((p,i)=><div key={p.id} className="flex items-center gap-3 p-3 bg-[#fafafe] rounded-xl"><span className="w-7 text-center text-sm">{i<3?["🥇","🥈","🥉"][i]:i+1}</span><span className="w-9 h-9 rounded-xl bg-[#eeeaff] flex items-center justify-center font-bold text-[#6856e8]">{p.name[0].toUpperCase()}</span><div className="flex-1 min-w-0"><div className="font-bold text-sm truncate">{p.name}</div><div className="text-xs muted">{p.answered} answers</div></div><span className="text-sm font-bold text-[#6856e8]">{p.score} pts</span>{game.status!=="ended"&&<button aria-label={`Remove ${p.name}`} title="Remove player" onClick={()=>{if(confirm(`Remove ${p.name}?`))changeGame(game.id,g=>({...g,players:g.players.filter(x=>x.id!==p.id)}))}} className="text-rose-500 px-2">✕</button>}</div>)}</div> : <div className="text-center py-9"><div className="text-3xl">👋</div><p className="text-sm font-bold mt-3">Waiting for players</p><p className="text-xs muted mt-1">Share the code to get everyone together.</p></div>}
+          </div>
+          <div className="card p-5"><h2 className="font-bold text-lg">Game details</h2><div className="space-y-4 mt-5 text-sm"><div className="flex justify-between"><span className="muted">Players</span><strong>{game.players.length}</strong></div><div className="flex justify-between"><span className="muted">Answers</span><strong>{game.players.reduce((n,p)=>n+p.answered,0)}</strong></div><div className="flex justify-between"><span className="muted">Correct</span><strong>{game.players.reduce((n,p)=>n+p.correct,0)}</strong></div><div className="flex justify-between"><span className="muted">Mode</span><strong>{modeName(game.mode)}</strong></div></div>{game.status==="ended"&&<button onClick={()=>go("reports")} className="btn soft w-full text-sm mt-6">All reports →</button>}</div>
+        </div>
+        {game.status==="ended"&&<Report game={game}/>}
+      </div> : <div className="p-10">Game not found. <button onClick={()=>go("dashboard")} className="text-indigo-600 underline">Go back</button></div>)}
+
+      {page==="reports" && <div className="max-w-5xl mx-auto px-5 sm:px-8 py-9 fade">
+        <button onClick={()=>go("dashboard")} className="text-sm muted font-bold mb-5">← Back to dashboard</button><h1 className="text-3xl font-bold">Game reports 📊</h1><p className="text-sm muted mt-2">See how your verb experts did.</p>
+        <div className="space-y-5 mt-7">{completed.length?completed.map(g=><div key={g.id}><div className="card p-5 sm:p-6"><div className="flex flex-wrap justify-between gap-3"><div><h2 className="font-bold">{g.emoji} {g.quizTitle}</h2><p className="text-xs muted mt-1">{modeIcon(g.mode)} {modeName(g.mode)} · {new Date(g.endedAt||g.createdAt).toLocaleString()}</p></div><button onClick={()=>{setGameId(g.id);go("host")}} className="btn soft text-xs">View results →</button></div><div className="flex gap-7 mt-5 text-sm"><div><div className="text-xl font-bold">{g.players.length}</div><div className="text-xs muted">Players</div></div><div><div className="text-xl font-bold">{g.players.reduce((n,p)=>n+p.answered,0)}</div><div className="text-xs muted">Answers</div></div><div><div className="text-xl font-bold">{g.players.reduce((n,p)=>n+p.answered,0)?Math.round(g.players.reduce((n,p)=>n+p.correct,0)/g.players.reduce((n,p)=>n+p.answered,0)*100)+"%":"—"}</div><div className="text-xs muted">Accuracy</div></div></div></div><Report game={g}/></div>):<div className="card p-12 text-center"><div className="text-3xl">📭</div><h2 className="font-bold mt-4">No reports yet</h2><p className="text-sm muted mt-2">Finish a game to see the results.</p><button onClick={()=>openHost()} className="btn primary mt-5 text-sm">Host a game</button></div>}</div>
+      </div>}
+
+      {page==="play" && <div className="max-w-5xl mx-auto px-5 sm:px-8 py-9 fade">
+        {!tabPlayer||!pg ? <div className="card p-10 text-center"><div className="text-3xl">🎮</div><h1 className="text-xl font-bold mt-4">No game joined yet</h1><p className="text-sm muted mt-2">Get a game code from your teacher.</p><button onClick={()=>go("join")} className="btn primary mt-5">Join a game</button></div> :
+        !player ? <div className="card p-10 text-center"><div className="text-3xl">👋</div><h1 className="text-xl font-bold mt-4">You've left the game</h1><p className="text-sm muted mt-2">The host may have removed you.</p><button onClick={leave} className="btn primary mt-5">Go home</button></div> :
+        pg.status==="lobby" ? <div className="max-w-xl mx-auto card p-8 sm:p-12 text-center"><div className="text-5xl">{modeIcon(pg.mode)}</div><div className="text-xs font-bold text-[#6856e8] tracking-wider mt-6">YOU'RE IN!</div><h1 className="text-3xl font-bold mt-2">Hang tight, {player.name}.</h1><p className="text-sm muted mt-3">Your teacher will start the adventure soon.</p><div className="bg-[#f8f8fc] rounded-xl p-4 mt-7 text-sm"><strong>{pg.quizTitle}</strong><div className="text-xs muted mt-1">{modeName(pg.mode)} · {pg.players.length} players joined</div></div><button onClick={leave} className="text-xs muted font-bold mt-6">Leave this screen</button></div> :
+        pg.status==="ended" ? <div className="max-w-2xl mx-auto"><div className="card p-8 text-center"><div className="text-5xl">🎉</div><div className="text-xs font-bold text-[#6856e8] tracking-wider mt-5">QUEST COMPLETE</div><h1 className="text-3xl font-bold mt-2">Bravo, {player.name}!</h1><p className="text-sm muted mt-2">Every answer is a step forward.</p><div className="grid grid-cols-3 gap-2 mt-7"><div className="bg-[#f5f3ff] rounded-xl p-4"><div className="text-xl font-bold text-[#6856e8]">{player.score}</div><div className="text-xs muted mt-1">Points</div></div><div className="bg-[#f0faf5] rounded-xl p-4"><div className="text-xl font-bold text-emerald-600">{player.correct}/{player.answered}</div><div className="text-xs muted mt-1">Correct</div></div><div className="bg-[#fff8ec] rounded-xl p-4"><div className="text-xl font-bold text-amber-600">#{ranks(pg).findIndex(p=>p.id===player.id)+1}</div><div className="text-xs muted mt-1">Place</div></div></div><button onClick={leave} className="btn primary mt-7">Back to home</button></div><div className="card p-5 mt-4"><h2 className="font-bold mb-4">Final leaderboard 🏆</h2>{ranks(pg).map((p,i)=><div key={p.id} className="flex justify-between text-sm py-2 border-b last:border-0 border-[#f1f1f7]"><span>{i+1}. {p.name}{p.id===player.id?" (you)":""}</span><strong>{p.score} pts</strong></div>)}</div></div> :
+        <div>
+          <div className="flex flex-wrap justify-between gap-3 items-center"><div><div className="text-xs font-bold text-[#a19fb2]">{modeIcon(pg.mode)} {modeName(pg.mode).toUpperCase()} · {pg.quizTitle}</div><h1 className="text-2xl font-bold mt-1">À toi, {player.name}! ✨</h1></div><div className="flex gap-2"><div className="card px-4 py-2 text-sm font-bold">⏱ {formatTime(secondsLeft(pg))}</div><div className="card px-4 py-2 text-sm font-bold text-[#6856e8]">✦ {player.score} pts</div></div></div>
+          <div className="grid lg:grid-cols-3 gap-4 mt-6">
+            <div className="lg:col-span-2"><div className="card p-5 sm:p-7">
+              <div className="flex justify-between items-center gap-2"><span className="text-xs font-bold muted tracking-wider">{feedback?"ANSWER FEEDBACK":`QUESTION ${(player.answered%pg.questions.length)+1} OF ${pg.questions.length}`}</span><span className="text-xs font-bold text-[#6856e8] bg-[#f2f0ff] px-2 py-1 rounded-full">+{100+player.level*25} pts</span></div>
+              {feedback ? <div className="text-center py-8 fade" aria-live="polite"><div className="text-5xl">{feedback.correct?"🎉":"💡"}</div><h2 className="text-2xl font-bold mt-4">{feedback.correct?"Bien joué!":"Keep going!"}</h2><p className="text-sm muted mt-2">{feedback.correct?`You earned ${feedback.points} points.`:`The ${pg.mode==="intruder"?"intruder":"answer"} was ${feedback.answer}.`}</p>{feedback.explanation&&<p className="text-sm text-[#5b4ac9] bg-[#f5f3ff] rounded-xl p-3 mt-4 max-w-md mx-auto">{feedback.explanation}</p>}<button onClick={()=>setFeedback(null)} className="btn primary mt-6">Next question →</button></div> :
+              (()=>{const q=pg.questions[player.answered%pg.questions.length];return <><div className="text-xs font-bold text-[#e18c47] mt-6">{pg.mode==="intruder"?"🕵️ SPOT THE INTRUDER":"⚡ CHOOSE THE CORRECT FORM"}</div><h2 className="text-2xl font-bold mt-2 leading-snug">{q.text}</h2><p className="text-xs muted mt-2">{pg.mode==="intruder"?"Select the one that doesn’t belong.":"Choose one answer below."}</p><div className="grid sm:grid-cols-2 gap-3 mt-6">{q.options.map((o,i)=><button key={i} onClick={()=>answer(i)} className="text-left rounded-xl p-4 text-sm font-bold border-2 border-transparent hover:border-[#9e92f0] transition min-h-[64px] flex items-center gap-3" style={{background:bgColors[i]}}><span className="w-7 h-7 rounded-lg bg-white/80 flex items-center justify-center text-xs text-[#77758e]">{String.fromCharCode(65+i)}</span>{o}</button>)}</div></>})()}
+            </div>
+            <div className="card p-5 mt-4"><div className="flex justify-between items-center mb-3"><h2 className="font-bold">Leaderboard 🏆</h2><span className="text-xs muted">Live standings</span></div>{ranks(pg).slice(0,5).map((p,i)=><div key={p.id} className={`flex justify-between text-sm py-2.5 ${p.id===player.id?"font-bold text-[#6856e8]":""}`}><span><span className="inline-block w-7 muted">{i+1}.</span>{p.name}{p.id===player.id?" (you)":""}</span><span>{p.score} pts</span></div>)}</div></div>
+            <div className="card p-5 h-fit"><div className="flex gap-2 items-center"><span className="text-2xl">🛍️</span><div><h2 className="font-bold">The boost shop</h2><p className="text-xs muted">Spend points to power up</p></div></div>
+              <div className="border border-[#eeeef5] rounded-xl p-4 mt-5"><div className="font-bold text-sm">⚡ Point boost</div><p className="text-xs muted mt-2">+25 per correct answer. Level {player.level}/3.</p><button onClick={()=>buy("level")} disabled={player.score<200||player.level>=3} className="btn soft text-xs w-full mt-4">{player.level>=3?"Max level":"✦ 200 points"}</button></div>
+              <div className="border border-[#eeeef5] rounded-xl p-4 mt-3"><div className="font-bold text-sm">🌟 Double delight</div><p className="text-xs muted mt-2">Double points on your next answer.</p><button onClick={()=>buy("double")} disabled={player.score<150||player.doubleNext} className="btn soft text-xs w-full mt-4">{player.doubleNext?"Boost active":"✦ 150 points"}</button></div>
+              <p className="text-xs muted mt-4 leading-relaxed">Points spent are deducted from your leaderboard score.</p>
+            </div>
+          </div>
+        </div>}
+      </div>}
+    </main>
+    {notice&&<div role="status" className="fixed bottom-5 right-5 bg-[#25233f] text-white text-sm font-bold rounded-xl px-4 py-3 shadow-xl z-50">{notice}</div>}
+    {showHelp&&<div className="fixed inset-0 bg-[#1b1938]/50 z-50 flex items-center justify-center p-4" onMouseDown={e=>{if(e.target===e.currentTarget)setShowHelp(false)}}><div role="dialog" aria-modal="true" aria-labelledby="helpTitle" className="bg-white rounded-2xl p-6 sm:p-8 max-w-lg w-full shadow-2xl max-h-[85vh] overflow-auto"><div className="flex justify-between"><h2 id="helpTitle" className="text-xl font-bold">Demo & setup notes</h2><button onClick={()=>setShowHelp(false)} aria-label="Close" className="text-xl muted">✕</button></div><div className="text-sm text-[#6f6d84] leading-relaxed space-y-3 mt-4"><p><strong className="text-[#24223e]">Try it:</strong> Create a teacher profile, host a quiz, and copy its code. Open this same page in another tab of the same browser, join as a student, then start the game in the teacher tab.</p><p><strong className="text-[#24223e]">L’Intrus:</strong> Students identify the form that does not belong to the group. It is an individual question mode, not a hidden-role social deduction game.</p><p><strong className="text-[#24223e]">Storage:</strong> Quizzes and results use localStorage. If unavailable, the app falls back to memory; persistence and cross-tab play will not work. Simultaneous writes can conflict.</p><p><strong className="text-[#24223e]">For real classrooms:</strong> Deploy with a backend such as Supabase. Add teacher authentication, database tables, realtime subscriptions, row-level security, and trusted server functions for joining, timing, answer checks, purchases, and permissions. This demo does not provide those security guarantees.</p><p>React and Tailwind load from CDNs and require an internet connection.</p></div><button onClick={()=>setShowHelp(false)} className="btn primary w-full mt-6">Got it</button></div></div>}
+  </div>;
+}
+function Report({game}) {
+  return <div className="card p-5 sm:p-6 mt-4"><h3 className="font-bold">Question accuracy</h3><p className="text-xs muted mt-1">Counts all attempts, including repeated questions.</p><div className="space-y-4 mt-5">{game.questions.map((q,i)=>{const records=game.players.flatMap(p=>p.answers.filter(a=>a.questionId===q.id));const good=records.filter(a=>a.correct).length;const percent=records.length?Math.round(good/records.length*100):0;return <div key={q.id}><div className="flex justify-between gap-4 text-sm"><span className="font-bold">{i+1}. {q.text}</span><span className="shrink-0 font-bold text-[#6856e8]">{records.length?percent+"%":"—"}</span></div><div className="h-2 rounded-full bg-[#f0eff7] mt-2"><div className="h-full rounded-full bg-[#8272ef]" style={{width:percent+"%"}}/></div><div className="text-xs muted mt-1">{good} correct of {records.length} attempts</div></div>})}</div></div>;
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App/>);
+</script>
+</body>
+</html>
